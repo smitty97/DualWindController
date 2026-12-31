@@ -97,7 +97,16 @@ Leave the startup, shutdown, prefix and suffix fields empty.
 
 ![DRSM Output tab with the serial settings and left and right wind port mapping](drsm2.png)
 
-With these settings, each update is two raw bytes:
+On the **Profile Editor** tab, select your game's profile, click **+** to add the **Wind Simulator** cue, and make sure it's enabled. Then set it up:
+
+- **Speed:** sets how strongly your speed drives the wind. **Input Value at Max Output** shows the speed at which the wind reaches maximum (62.5 m/s in my profile).
+- **Yaw Rate:** adds more wind on the side turning into the wind. Tick **Enable** to use it, and set the amount with the slider.
+
+![DRSM Profile Editor tab with the Wind Simulator cue, showing the Speed and Yaw Rate sliders](drsm3.png)
+
+### Serial format
+
+With these output settings, each update is two raw bytes:
 
 | Byte | Fan | Range |
 | --- | --- | --- |
