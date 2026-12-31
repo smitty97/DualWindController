@@ -78,7 +78,26 @@ The shield itself uses pins 4, 7, 8, 9, 10, 12, A0 and A1, so leave those free.
 
 ## Simulator setup
 
-Set DRSM to the controller's COM port at **115200** baud. Each update is two raw bytes:
+In DRSM, on the **Sim Config** tab, add a **Wind** entry. Set the type to **Dual** and the PWM limits to 0% and 100%.
+
+![DRSM Sim Config tab with a Wind entry set to Dual, PWM limits 0% to 100%](drsm1.png)
+
+On the **Output** tab, add a serial output with these settings:
+
+- **COM Port:** your controller's port (mine is COM10)
+- **Baudrate:** 115200, with no parity, 8 data bits and 1 stop bit
+- **Output Type:** Binary
+- **Output Rate:** 20 ms
+- **Axis Qty.:** 2
+- **Position Bits:** 8
+- **Port 1:** Wind, Wind Left
+- **Port 2:** Wind, Wind Right
+
+Leave the startup, shutdown, prefix and suffix fields empty.
+
+![DRSM Output tab with the serial settings and left and right wind port mapping](drsm2.png)
+
+With these settings, each update is two raw bytes:
 
 | Byte | Fan | Range |
 | --- | --- | --- |
