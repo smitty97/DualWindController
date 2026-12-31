@@ -2,6 +2,8 @@
 
 Arduino-based dual fan wind controller for simulators. It drives a left and a right fan independently from simulator data sent over USB serial by Departed Reality Sim Manager (DRSM), or runs both together from a knob.
 
+![Two ducted SEAFLO fans mounted on either side of the wheel on a sim rig](wind1.png)
+
 ## Parts
 
 | Qty | Part | Notes |
@@ -16,6 +18,8 @@ Arduino-based dual fan wind controller for simulators. It drives a left and a ri
 12 V fans should also work with a 12 V supply, but I haven't tested them.
 
 ## Controls
+
+![Control panel with a speed knob and a SIM - MANUAL toggle switch](wind2.png)
 
 ### Mode switch
 
