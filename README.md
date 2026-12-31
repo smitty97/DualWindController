@@ -1,15 +1,86 @@
 # DualWindController
-Dual Wind controller for simulators
 
-you will need:
+Arduino-based dual fan wind controller for simulators. It drives a left and a right fan independently from simulator data sent over USB serial by Departed Reality Sim Manager (DRSM), or runs both together from a knob.
 
-1x: https://www.pololu.com/product/3114
+## Parts
 
-1x: https://www.pololu.com/product/2503
+| Qty | Part | Notes |
+| --- | --- | --- |
+| 1 | [Pololu A-Star 32U4 Prime SV](https://www.pololu.com/product/3114) | Arduino Leonardo-compatible board |
+| 1 | [Pololu Dual MC33926 Motor Driver Shield](https://www.pololu.com/product/2503) | 5–28 V, 3 A continuous per motor |
+| 2 | DC fans | I use 24 V 4" SEAFLO fans, 3 A max |
+| 1 | Motor power supply | Matched to the fans; I use 24 V |
+| 1 | SPDT ON-OFF-ON switch | Selects the mode |
+| 1 | 10k potentiometer | Sets the fan speed or minimum wind |
 
+12 V fans should also work with a 12 V supply, but I haven't tested them.
 
-And the arduino code posted here
+## Controls
 
-Use a SPDT ON-OFF-ON switch on pins 2, 3, 14(gnd) for switching between manual and simulator control.   A 10k potentiometer is used for manual control (and max sim-controlled wind)
+### Mode switch
 
-I supply the dual motor shield with 24v and run 2x seaflow fans.  You can probably run 12v fans also.
+| Position | Mode | What the fans do |
+| --- | --- | --- |
+| Pin 3 connected to GND | **Manual** | Both fans run at the speed set by the knob |
+| Center | **Off** | Both fans stop |
+| Pin 2 connected to GND | **Simulator** | Each fan follows its own speed from the simulator |
+
+### Potentiometer
+
+The knob does a different job in each mode:
+
+- **Manual:** sets the speed of both fans, from off to full speed.
+- **Simulator:** sets the *minimum* wind. The fans never drop below the knob setting, and the simulator raises them above it, up to full speed. Turn the knob all the way down to let the simulator control the full range, including off.
+- **Off:** has no effect.
+
+If simulator data stops arriving in Simulator mode, both fans go to the knob setting after several seconds. They don't shut off unless the knob is all the way down, so use the center switch position to stop them.
+
+## Wiring
+
+**Switch**
+
+| Switch terminal | Arduino pin |
+| --- | --- |
+| Center (common) | GND |
+| Outer terminal 1 | 2 (simulator) |
+| Outer terminal 2 | 3 (manual) |
+
+No resistors are needed; the sketch uses the internal pull-ups.
+
+**Potentiometer**
+
+| Pot terminal | Arduino pin |
+| --- | --- |
+| Wiper (middle) | A2 |
+| Outer terminal 1 | GND |
+| Outer terminal 2 | 5V |
+
+If the knob works backwards, swap the two outer wires.
+
+**Fans and power**
+
+- Left fan to the shield's M1 output, right fan to M2.
+- Motor supply to the shield's power input.
+
+The shield itself uses pins 4, 7, 8, 9, 10, 12, A0 and A1, so leave those free.
+
+> **Caution:** the shield has an optional jumper that powers the Arduino from the motor supply. The A-Star SV accepts 5–36 V, but many other Arduino boards can't take 24 V. Check your board before fitting the jumper.
+
+## Installing the sketch
+
+1. In the Arduino IDE, open the Library Manager and install **DualMC33926MotorShield**.
+2. Open `DualMC3392FanDRSM.ino`.
+3. Select your board and port, then upload. The A-Star can be programmed as an Arduino Leonardo.
+
+## Simulator setup
+
+Set DRSM to the controller's COM port at **115200** baud. Each update is two raw bytes:
+
+| Byte | Fan | Range |
+| --- | --- | --- |
+| 1 | Left (M1) | `0x00` (minimum set by the knob) to `0xFF` (full speed) |
+| 2 | Right (M2) | `0x00` (minimum set by the knob) to `0xFF` (full speed) |
+
+## Adjusting for your fans
+
+`MOTORTHRESHOLD` (default `50`, on a 0–400 scale) is the speed at which the fans start to turn. Anything at or below it is treated as off. Raise it if your fans hum without spinning at low settings.

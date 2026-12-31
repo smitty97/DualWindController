@@ -1,11 +1,20 @@
-// doesnt disconnet serial :(
+// board Pololu A-Star 32U4
+// port com6
+
+// THIS VESION WORKS.  still has a 'blip' every few seconds....  
 #include "DualMC33926MotorShield.h"   //Pololu 3A motor shield 
                                       // speed input vales 0-400
+                                      
+bool serialConnected = false;
+
+int counter = 0;   // for sending stop command 
+int maxcounter = 1000;  //  after this many counts
 
 DualMC33926MotorShield md;           // fans are 24V 4" SEAFLO 3A Max
 
 #define MOTORTHRESHOLD 50           // where the fans start spinning
 #define PRINTCHANGES false
+#define PRINTANYTHING false         //  printing causes slow loops after serial disconnect
 
 // Pins used by mc33926
 //    A0 - M1FB
@@ -30,10 +39,6 @@ int LSpeed;
 int RSpeed;
 
 byte bytesBuffer[6] = {0};
-bool serialActive = true;  // Flag to manage serial connection
-unsigned long lastReceivedTime = 0;
-const unsigned long timeoutInterval = 1000;  // Timeout interval in milliseconds
-bool serialConnected = false;
 
 // Threshold values for 0% and 100% in DRSM (these are the stop and full-speed byte patterns)
 const byte stopByte[] = {0x00, 0x00};  // Expected stop pattern at 0% (e.g., 00 00)
@@ -41,56 +46,44 @@ const byte fullSpeedByte[] = {0xFF, 0xFF}; // Expected full-speed pattern at 100
 
 
 // SETUP ***********************************************
-
 void setup() {
-  Serial.begin(115200);  // Start serial communication
+  Serial.begin(115200);
+  serialConnected = true;
   md.init();
   pinMode(serialpin, INPUT_PULLUP);
   pinMode(manualpin, INPUT_PULLUP);
 }
 
-
 void loop() {
   handleSerial();
   switchloop();
   printcurrent();
+  // Add a small delay to avoid overwhelming the loop
+  delay(5);
 }
 
-// Handle serial communication state
+// Function to handle serial communication
 void handleSerial() {
-  // Only check for serial when needed (during setup or re-connection)
-  if (serialConnected && Serial.available() > 0) {
+  if (Serial.available() > 0) {
     char incomingByte = Serial.read();
-  //  Serial.print("Received: ");
-  //  Serial.println(incomingByte);
-    lastReceivedTime = millis();  // Reset inactivity timer
-  }
-
-  // If serial is disconnected, stop checking serial entirely
-  if (!serialConnected) {
-    return;  // Do nothing if serial is disconnected
-  }
-
-  // Check for timeout on serial disconnection
-  if (serialConnected && (millis() - lastReceivedTime > timeoutInterval)) {
-    serialConnected = false;
-   // Serial.println("Serial connection lost.");
   }
 }
-
-
 
 // switch case
+  // 0 is off
+  // 1 is manual knob
+  // -1 is serial
 void switchloop() {
   switch (getSwitch()) {
     case 1 : {
         LSpeed = ReadKnob();
         RSpeed = LSpeed;
         blow(LSpeed, RSpeed);
+        delay(50);
         break;
       }
     case -1 : {
-        if (serialActive) {
+        if (serialConnected) {
         ReadData();
         blow(LSpeed, RSpeed);
       } else {
@@ -118,9 +111,8 @@ int getSwitch() {
   if (manualpos == LOW && serialpos == HIGH ) value = 1;
   if (manualpos == HIGH && serialpos == LOW  ) value = -1;
 
-  if (value != prev_switch && PRINTCHANGES) {
-    Serial.println(value);
-  }
+  //if (value != prev_switch && PRINTCHANGES && PRINTANYTHING) {  Serial.println(value);  }
+  
   prev_switch = value;
   return value;
 }
@@ -133,7 +125,6 @@ void blow( int LSpeedIn, int RSpeedIn) {
 
   md.setM1Speed(LSpeed);
   md.setM2Speed(RSpeed);
-  //printcurrent();
 }
 
 //  READ KNOB ********************************************
@@ -141,25 +132,26 @@ int ReadKnob() {
   int rawvalue = analogRead( knobpin );
   knobpos = MOTORTHRESHOLD + map(rawvalue, 0, 1023, 0, 400-MOTORTHRESHOLD);
   delay (1);
-  if (knobpos != prev_knob && PRINTCHANGES) {
+  
+  if (knobpos != prev_knob && PRINTCHANGES && PRINTANYTHING) {
     Serial.print("Knob ");
     Serial.println(knobpos);
   }
+  
   prev_knob = knobpos;
   return knobpos;
 }
 
 //  READ SERIAL  ********************************************
 void ReadData() {
-    if (!serialConnected) return;  // Skip if serial is disconnected
-
-  int maxspeed = ReadKnob();
+  int knobspeed = ReadKnob();
   // Check if at least 2 bytes are available to read from the serial port
   if (Serial.available() >= 2) {
+    counter = 0;
     byte received[2];
     for (int i = 0; i < 2; i++) {
       received[i] = Serial.read();  // Read the incoming bytes
-    }
+      }
 
     int LpwmValue = map(received[0], 0x00, 0xFF, 0, 255);  // Map to motor speed (0-255)
     int RpwmValue = map(received[1], 0x00, 0xFF, 0, 255);  // Map to motor speed (0-255)
@@ -168,25 +160,43 @@ void ReadData() {
       LSpeed = MOTORTHRESHOLD + map(LpwmValue, 0, 255, 0, 400-MOTORTHRESHOLD);
       RSpeed = MOTORTHRESHOLD + map(RpwmValue, 0, 255, 0, 400-MOTORTHRESHOLD);
 
+      // knob sets minimum
+      if (LSpeed < knobspeed){
+        LSpeed = knobspeed;
+      };
+      if (RSpeed < knobspeed){
+        RSpeed = knobspeed;
+      };
+
       // knob sets maximum
-      LSpeed = map(LSpeed, MOTORTHRESHOLD, 400, MOTORTHRESHOLD, maxspeed);
-      RSpeed = map(RSpeed, MOTORTHRESHOLD, 400, MOTORTHRESHOLD, maxspeed);
+  //    LSpeed = map(LSpeed, MOTORTHRESHOLD, 400, MOTORTHRESHOLD, knobspeed);
+  //    RSpeed = map(RSpeed, MOTORTHRESHOLD, 400, MOTORTHRESHOLD, knobspeed);
+
+      
+    }
+  else {
+    counter += 1;
+    if (counter > maxcounter) {
+      LSpeed = knobspeed;   // was 0
+      RSpeed = knobspeed;    // blows fan with no serial
+    
+      }
     }
   }
+  
 
   // FAULT ***********************************************
 void stopIfFault() {
   if (md.getFault()) {
     md.setM1Speed(0);
     md.setM2Speed(0);
-    //    Serial.println("fault");
     while (1);
   }
 }
 
 // PRINT DEBUGGING***********************************************
 void printcurrent() {
-  return;
+  if (Serial.available() > 0  && PRINTANYTHING){
   switch (getSwitch()) {
     case 0 : {
         Serial.println("OFF: ");
@@ -198,7 +208,7 @@ void printcurrent() {
         break;
       }
     case -1 : {
-        if (serialActive) {
+        if (serialConnected) {
         Serial.print("Serial: ");
         printdata();
         } else {
@@ -207,12 +217,12 @@ void printcurrent() {
         break;
       }
   }
-
+}
 }
 
 void printdata() {
-  return;
-  Serial.print(serialActive);
+  if (Serial.available() > 0  && PRINTANYTHING) {
+  Serial.print(serialConnected);
   Serial.print(knobpos);
   Serial.print("  M1: ");
   Serial.print(LSpeed);
@@ -222,4 +232,5 @@ void printdata() {
   Serial.print(RSpeed);
   Serial.print("  mA:");
   Serial.println(md.getM2CurrentMilliamps());
+}
 }
